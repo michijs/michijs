@@ -22,7 +22,8 @@ import type {
 export interface MichiAttributes<E> {
   children?: JSX.Element;
   _?: {
-    [k in WritableKeys<E>]?: ObservablePort<E[k] | undefined | null>;
+    [k in WritableKeys<E>]?:
+      ObservablePort<E[k] | undefined | null> | E[k] | undefined | null;
   };
 }
 export interface MichiAttributesCustomElement<E> {
