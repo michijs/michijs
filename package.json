@@ -125,12 +125,12 @@
   ],
   "devDependencies": {
     "@happy-dom/global-registrator": "21.0.4",
-    "@michijs/dev-server": "0.8.39",
+    "@michijs/dev-server": "0.8.40",
     "@michijs/htmltype": "0.4.17",
     "@michijs/shared-configs": "0.0.38",
     "@reduxjs/toolkit": "2.16.0",
     "@types/bun": "1.4.5",
-    "mermaid": "12.4.0",
+    "mermaid": "12.4.1",
     "redux": "5.0.1",
     "typescript": "7.0.2"
   },
