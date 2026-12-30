@@ -46,6 +46,24 @@ const VOID_ELEMENTS = new Set([
   "wbr",
 ]);
 
+/** Characters that are not allowed in HTML attribute names. */
+const INVALID_ATTRIBUTE_NAME_CHARS = new Set([" ", '"', "'", ">", "/", "="]);
+
+/**
+ * Checks that a name can be serialized as an HTML attribute name: no
+ * whitespace, control characters, quotes, `>`, `/` or `=`.
+ */
+function isValidAttributeName(name: string): boolean {
+  if (name.length === 0) return false;
+  for (const char of name) {
+    const code = char.charCodeAt(0);
+    const isControl = code <= 0x1f || (code >= 0x7f && code <= 0x9f);
+    if (isControl || /\s/.test(char) || INVALID_ATTRIBUTE_NAME_CHARS.has(char))
+      return false;
+  }
+  return true;
+}
+
 /** Escapes special HTML characters in attribute values. */
 function escapeAttr(value: string): string {
   return value
@@ -102,7 +120,9 @@ function styleToString(
  *
  * - No observables or properties (`_`) support
  * - Events are serialized as string attributes (e.g. `onclick="doSomething()"`)
- * - Function components are called and their string result is returned
+ * - Function components are called and their string result is returned as
+ *   is: it is trusted HTML and is not escaped
+ * - Attributes with invalid names are skipped
  * - Void elements are self-closing
  */
 export class NodeElementFactory implements ElementFactoryPort<
@@ -135,7 +155,7 @@ export class NodeElementFactory implements ElementFactoryPort<
   serializeAttributes(attrs: Record<string, unknown>): string {
     const parts: string[] = [];
     for (const key in attrs) {
-      if (key === "children") continue;
+      if (key === "children" || !isValidAttributeName(key)) continue;
       const value = attrs[key];
       if (value == null || value === false) continue;
       if (value === true) {

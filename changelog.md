@@ -1,3 +1,12 @@
+## 2.4.3
+
+### Security
+- **`getFormData`: prototype pollution** — field names containing a `__proto__`, `prototype` or `constructor` segment (e.g. `__proto__.polluted`, `constructor.prototype.polluted`) could write to `Object.prototype`. These fields are now ignored, and nested objects are only reused when they are own properties. Reported by [kta1kri](https://github.com/kta1kri).
+- **Node renderer: invalid attribute names** — `NodeElementFactory` serialized attribute names as is, so a name such as `x onmouseover=alert(1)` injected extra attributes. Attributes whose names contain whitespace, control characters, quotes, `>`, `/` or `=` are now skipped. Strings returned by function components are still trusted HTML and are not escaped. Reported by [kta1kri](https://github.com/kta1kri).
+
+### Fixed
+- **`getFormData`** — a field followed by a nested field with the same prefix (e.g. `user` and `user.name`) no longer throws; the nested object replaces the value.
+
 ## 2.4.1
 
 ### Added

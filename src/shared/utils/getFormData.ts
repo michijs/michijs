@@ -1,3 +1,16 @@
+const UNSAFE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
+type FormDataObject = Record<string, unknown>;
+
+const getChild = (obj: FormDataObject, part: string): FormDataObject => {
+  const child = Object.hasOwn(obj, part) ? obj[part] : undefined;
+  if (typeof child === "object" && child !== null)
+    return child as FormDataObject;
+  const newChild: FormDataObject = {};
+  obj[part] = newChild;
+  return newChild;
+};
+
 export const getFormData = <T extends object>(
   formOrEvent: { target: EventTarget | null } | HTMLFormElement,
 ): T => {
@@ -6,18 +19,15 @@ export const getFormData = <T extends object>(
       ? formOrEvent.target
       : formOrEvent
   ) as HTMLFormElement;
-  const flat = Object.fromEntries(new FormData(form));
+  const result: FormDataObject = {};
 
-  return Object.entries(flat).reduce((acc, [key, value]) => {
+  for (const [key, value] of new FormData(form)) {
     const parts = key.split(".");
-    parts.reduce((obj, part, i) => {
-      if (i === parts.length - 1) {
-        obj[part] = value;
-      } else {
-        obj[part] ??= {};
-      }
-      return obj[part];
-    }, acc);
-    return acc;
-  }, {}) as T;
+    if (parts.some((part) => UNSAFE_KEYS.has(part))) continue;
+    const last = parts.pop() as string;
+    const parent = parts.reduce(getChild, result);
+    parent[last] = value;
+  }
+
+  return result as T;
 };
