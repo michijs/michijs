@@ -134,7 +134,9 @@ const items = useObserve([1, 2, 3], true);     // ProxiedArray
 <List data={[1, 2, 3]} renderItem={item => <li>{item}</li>} />
 ```
 
-`useTemplate?: boolean` — `cloneNode` optimization. Requires renderItem to return a single plain JSX element (no `If`/`List`/Fragment inside).
+`useTemplate?: boolean` — `cloneNode` optimization (declared in the rendering types). Requires renderItem to return a single plain JSX element (no `If`/`List`/Fragment inside).
+
+`data` may also be a non-array-proxied observable (e.g. `useObserve([..])`): the whole list is then re-rendered when the value is replaced, with plain items.
 
 ### `AsyncComponent`
 
@@ -154,7 +156,7 @@ The `promise` may itself be an observable promise; reassigning it triggers a rel
 
 ```tsx
 <Redirect to={urls.home()} />
-<Redirect to={() => urls["/users/:id"]({ params: { id: currentId() } })} />
+<Redirect to={() => urls["users/:id"]({ params: { id: currentId() } })} />
 ```
 
 ### `Title`

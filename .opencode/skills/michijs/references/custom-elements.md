@@ -68,7 +68,8 @@ willConstruct → didConstruct → connected → willMount → render() → didM
 
 Other callbacks:
 
-- `willReceiveAttribute(name, newValue, oldValue)` — fires for any HTML attribute change.
+- `willReceiveAttribute(name, newValue, oldValue)` — fires for any HTML attribute change (formerly `willReceiveAttributeCallback`).
+- Form callbacks were renamed in 2.4: `associatedCallback`→`formAssociated`, `disabledCallback`→`formDisabled`, `resetCallback`→`formReset`, `stateRestoreCallback`→`formStateRestore`.
 - `adopted(oldDoc, newDoc)` — moved across documents.
 - Form-associated only (`formAssociated: true`):
   - `formAssociated(form)`
@@ -119,7 +120,7 @@ export const A11YCounter = createCustomElement("a11y-counter", {
 
     const errorMessage = useComputedObserve(
       () => this.value() > 0 ? undefined : "Value should be > 0",
-      [this.value],
+      { deps: [this.value] },
     );
 
     return (

@@ -66,13 +66,13 @@ src/
 │   │   │   └── typewards/               # isElement, isDOMElement, isHTMLElement, etc.
 │   │   ├── routing/                     # createRouter
 │   │   │   ├── components/              # Redirect, Router, Title
-│   │   │   ├── hooks/                   # useHash, useSearchParams, useTitle
+│   │   │   ├── hooks/                   # useHash, useParams, useSearchParams, useTitle
 │   │   │   └── entities/HistoryManager/ # HistoryManager, ModernHistoryManager, LegacyHistoryManager
 │   │   ├── styles/                      # css
 │   │   │   ├── hooks/                   # useStyleSheet, useCssVariables, useAnimation, useTransition
 │   │   │   └── typewards/               # isCSSObject, isCSSVariable
 │   │   ├── storage/                     # Storage types
-│   │   │   ├── entities/                # CookieStorage
+│   │   │   ├── entities/                # CookieStorage (+ cookieStorage.preloaded / .documentCookie)
 │   │   │   ├── hooks/                   # useStorage, useIndexedDB
 │   │   │   └── typewards/               # storageIsCookieStorage
 │   │   ├── trusted-types/               # trustedTypePolicy, makeMichijsTheDefaultTrustedPolicy
@@ -90,7 +90,8 @@ src/
 │   │       └── utils/                   # urlFn, createURL, normalizeURL, setSearchParam
 │   │
 │   ├── node/                            # Adapter — Node.js
-│   │   └── jsx-runtime/                 # SSR: Node JSX runtime
+│   │   ├── jsx-runtime/                 # SSR: Node JSX runtime
+│   │   └── rendering/                   # NodeElementFactory (skips invalid attribute names)
 │   │
 │   └── plugin/                          # Adapter — esbuild build plugin
 │       ├── index.ts                     # Barrel — exports michiJSXPlugin
@@ -101,7 +102,8 @@ src/
 │           └── astUtils.ts              # AST utilities
 │
 ├── index.ts                             # Main entry point (browser)
-└── index.node.ts                        # Node.js entry point
+├── index.node.ts                        # Node.js entry point
+└── index.worker.ts                      # Worker entry point (no DOM)
 ```
 
 ## Target architecture
@@ -127,24 +129,24 @@ and `ElementArrayTarget` for plain `ReactiveArray` data.
 
 ```
 shared ──────► (no domain or infrastructure dependencies)
-               Can only import from @ports for types (type-only imports)
+               Can only import from #ports for types (type-only imports)
 
-domain ──────► @shared, @ports
+domain ──────► #shared, #ports
                NEVER imports from infrastructure
 
-infrastructure ► @domain, @ports, @shared
-                 Cross-layer imports use aliases, not relative paths
+infrastructure ► #domain, #ports, #shared
+                 Cross-layer imports use the `#` subpath imports, not relative paths
 ```
 
 ### Details
 
 | Layer | Can import from | CANNOT import from |
 |-------|----------------|-------------------|
-| `shared/` | `@ports` (only `import type`) | `@domain` (values), `@infrastructure` |
-| `domain/entities/` | `@shared`, `@ports` | `@infrastructure` |
-| `domain/ports/` | `@domain`, `@shared` | `@infrastructure` |
-| `domain/use-cases/` | `@shared`, `@ports`, relative entities | `@infrastructure` |
-| `infrastructure/` | `@domain`, `@ports`, `@shared` | relative paths crossing layers |
+| `shared/` | `#ports` (only `import type`) | `#domain` (values), `infrastructure` |
+| `domain/entities/` | `#shared`, `#ports` | `infrastructure` |
+| `domain/ports/` | `#domain`, `#shared` | `infrastructure` |
+| `domain/use-cases/` | `#shared`, `#ports`, relative entities | `infrastructure` |
+| `infrastructure/` | `#domain`, `#ports`, `#shared` | relative paths crossing layers |
 
 ## Barrel files (index.ts)
 
@@ -159,21 +161,38 @@ Each main module exposes a barrel that re-exports all its public content:
 | `src/infrastructure/platform/index.ts` | Entire platform module: constants, entities, network, types, url |
 | `src/infrastructure/plugin/index.ts` | esbuild plugin: `michiJSXPlugin` |
 
-## TSConfig path aliases
+## Subpath imports
 
-| Alias | Resolves to |
-|-------|-------------|
-| `@ports` | `./src/domain/ports/index` |
-| `@domain` | `./src/domain/index` |
-| `@domain/*` | `./src/domain/*` |
-| `@shared` | `./src/shared/index` |
-| `@shared/*` | `./src/shared/*` |
+Cross-layer imports use Node.js subpath imports, defined in the `"imports"` field of `package.json` (they resolve to `./src/...` in development and to `./dist/...` once published, through `publishConfig`). They are not TSConfig path aliases.
+
+| Import | Resolves to |
+|--------|-------------|
+| `#ports` | `./src/domain/ports/index.ts` |
+| `#domain` | `./src/domain/index.ts` |
+| `#shared` | `./src/shared/index.ts` |
+| `#history-manager` | `HistoryManager/historyManager.ts` (`michijs-no-polyfills`: `historyManager.noPolyfills.ts`, always the Navigation API) |
+| `#create-built-in-element` | `polyfills/createBuiltInElement.ts` (`michijs-no-polyfills`: `createBuiltInElement.noPolyfills.ts`, always native) |
+| `#cookie-storage` | `storage/entities/cookieStorage.preloaded.ts` (`michijs-no-preloaded-with-cookie-storage`: `cookieStorage.documentCookie.ts`, synchronous read of `document.cookie`) |
+
+The last three are conditional: the `michijs-no-polyfills` and `michijs-no-preloaded-with-cookie-storage` build conditions swap the implementation (and drop the top-level awaits) at bundle time.
+
+The only TSConfig `paths` left map the package itself, so the source can import `@michijs/michijs` while developing:
+
+| Path | Resolves to |
+|------|-------------|
 | `@michijs/michijs/jsx-runtime` | `./src/infrastructure/dom/jsx-runtime/index` |
 | `@michijs/michijs/jsx-dev-runtime` | `./src/infrastructure/dom/jsx-runtime/index` |
 | `@michijs/michijs/*` | `./src/*` |
 | `@michijs/michijs` | `./src/index` |
 
-Base URL: `.` (project root)
+## Entry points
+
+| File | Export | Contents |
+|------|--------|----------|
+| `src/index.ts` | `.` | Browser entry |
+| `src/index.node.ts` | `node` condition | Node.js entry (string rendering) |
+| `src/index.worker.ts` | `./worker` | Domain, shared, platform and `useIndexedDB` — no DOM |
+| `infrastructure/dom/jsx-runtime` / `infrastructure/node/jsx-runtime` | `./jsx-runtime`, `./jsx-dev-runtime` | DOM runtime, or the Node one under the `node` condition |
 
 ## Dependency diagram
 
@@ -214,18 +233,18 @@ graph TD
     end
 
     %% Dependency arrows
-    entities -->|"@shared"| shared
-    entities -->|"@ports"| ports
-    usecases -->|"@shared"| shared
-    usecases -->|"@ports"| ports
-    domain_utils -->|"@ports"| ports
+    entities -->|"#shared"| shared
+    entities -->|"#ports"| ports
+    usecases -->|"#shared"| shared
+    usecases -->|"#ports"| ports
+    domain_utils -->|"#ports"| ports
 
-    dom -->|"@domain"| domain
-    dom -->|"@shared"| shared
-    dom -->|"@ports"| ports
-    platform -->|"@domain"| domain
-    platform -->|"@shared"| shared
-    platform -->|"@ports"| ports
+    dom -->|"#domain"| domain
+    dom -->|"#shared"| shared
+    dom -->|"#ports"| ports
+    platform -->|"#domain"| domain
+    platform -->|"#shared"| shared
+    platform -->|"#ports"| ports
 
     shared_typewards -.->|"type-only"| ports
 ```

@@ -469,12 +469,16 @@ It is used to create a memoized function that encapsulates the result of the pro
   <summary><b>Example:</b></summary>
 
 ```tsx
-import { usePureFunction } from "@michijs/michijs";
+import { usePureFunction, useObserve } from "@michijs/michijs";
 
-const sum = usePureFunction((a, b) => a + b, [a, b]);
+const a = useObserve(1);
+const b = useObserve(2);
+const sum = usePureFunction(() => a() + b(), [a, b]);
 
-console.log(sum(1, 2)); // Outputs 3
-console.log(sum(1, 2)); // Outputs 3 - without calling the callback - returning the cached value
+console.log(sum()); // Outputs 3
+console.log(sum()); // Outputs 3 - without calling the callback - returning the cached value
+a(5);
+console.log(sum()); // Outputs 7 - a dependency changed, so it is recomputed
 ```
 
 </details>
@@ -621,11 +625,10 @@ count(1); // Outputs: Count has changed to: 1
 #### useFetch
 Fetches data from a URL, parses the response as JSON, and allows managing the result as an observable. Takes three parameters:
 
-- **callback**: A function that returns the request options.
-- **shouldWait**: An optional array of promises that should resolve before executing the fetch.
-- **options**: Additional options for the fetch operation.
+- **callback**: A function (sync or async) that returns the request options (`input`, `searchParams`, `headers`, `body`...).
+- **shouldWait**: An optional array of promises (or observables of promises) that should resolve before executing the fetch.
 
-Returns: An object of type `FetchResult<R>`, which includes:
+Returns: An object of type `PromiseResult<Promise<R>>`, which includes:
 
 - **promise**: An observable representing the fetch promise.
 - **recall()**: A method to call the promise again, available after the first call.
@@ -651,7 +654,7 @@ const { promise, recall } = useFetch(async () => {
       "X-GitHub-Api-Version": "2022-11-28",
     },
   };
-}, [validationProps, ...(shouldWait ?? [])], {});
+});
 
 // Example usage of the promise
 promise().then(data => {
@@ -670,15 +673,12 @@ recall();
 Uses a promise and allows managing the result as an observable. Takes two parameters:
 
 - **callback**: The operation that returns a promise.
-- **shouldWait**: An optional array of promises that should resolve before executing the promise.
+- **shouldWait**: An optional array of promises (or observables of promises) that should resolve before executing the promise.
 
 Returns: A `PromiseResult` object, which includes:
 
 - **promise**: An observable representing the promise.
 - **recall()**: A method to call the promise again, available after the first call.
-
-<!-- > [!TIP] -->
-> You can also use `doPromise` for an imperative alternative.
 
 
 <details>
@@ -690,7 +690,7 @@ import { usePromise } from "@michijs/michijs";
 const { promise, recall } = usePromise(async () => {
   const response = await fetch("https://api.github.com/users/octocat");
   return response.json();
-}, []);
+});
 
 promise().then(user => {
   console.log(user); // Outputs the user data
@@ -1119,7 +1119,7 @@ This will generate an element like:
 ### The dynamic way - Using List component
 It is a component that avoids using dom diff algorithms to render dynamic lists. This allows it to have a performance close to vanilla js. Operations on the array trigger corresponding changes in the DOM elements, making it ideal for dynamic lists.
 ```tsx
-const arrayTest = useObserve([0, 1, 2]);
+const arrayTest = useObserve([0, 1, 2], true);
 
 <arrayTest.List 
   as="span"
@@ -1181,7 +1181,7 @@ export const [urls, Router] = createRouter({
   syncRoute: <div>Hello World</div>,
   "users/:id": <UserPage />,
   //Redirect route
-  '/': <Redirect to={url} />
+  '/': <Redirect to={() => urls.syncRoute()} />
 });
 
 //Child routes
@@ -1315,6 +1315,12 @@ If you REALLY need polyfills i recommend you to read this topics:
 ### Built-in elements in Safari
 We provide partial support for Safari's built-in elements by emulating their behavior with a custom element, michi-generic-element. This is necessary to manage the element's lifecycle and support adoptedStyleSheets.
 
+### Build conditions
+MichiJS exposes optional [conditions](https://nodejs.org/api/packages.html#conditional-exports) for your bundler (esbuild: `conditions: ["..."]`, Bun: `--conditions=...`):
+
+- **`michijs-no-polyfills`**: leaves out the polyfills and MichiJS' top-level awaits, for apps that only target modern Chromium-like browsers or bundle without code splitting (e.g. Electron). `HistoryManager` is always the Navigation API one and customized built-in elements are always native (no Safari emulation).
+- **`michijs-no-preloaded-with-cookie-storage`**: `CookieStorage` reads the existing cookies synchronously from `document.cookie` instead of using a top-level await on `cookieStore.getAll()`.
+
 ## Browser Support
 
 - **Customized built-in elements**: [Chrome feature status](https://www.chromestatus.com/feature/4670146924773376)
@@ -1330,7 +1336,7 @@ MichiJS follows a **hexagonal architecture** (ports & adapters) that separates t
 - **`shared/`** — Pure utilities, types, and type guards with no dependencies on domain or infrastructure.
 - **`infrastructure/`** — Platform adapters: `dom/` (browser DOM, custom elements, JSX, rendering, styles, routing, storage), `platform/` (JS APIs agnostic to the DOM), `node/` (SSR), and `plugin/` (esbuild JSX-to-DOM transform).
 
-Cross-layer communication uses TypeScript path aliases (`@domain`, `@ports`, `@shared`) to enforce dependency rules at the import level.
+Cross-layer communication uses Node.js subpath imports (`#domain`, `#ports`, `#shared`, defined in the `package.json` `"imports"` field) to enforce dependency rules at the import level.
 
 For the full directory tree, dependency rules, and architecture diagram, see [ARQUITECTURE.md](./ARQUITECTURE.md).
 

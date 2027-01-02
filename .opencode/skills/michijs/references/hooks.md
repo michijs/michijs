@@ -34,25 +34,25 @@ For non-supported complex objects (File, Blob, etc.) cast as `ObservableComplexO
 ## `useComputedObserve`
 
 ```ts
-useComputedObserve<T>(callback: () => T): CallableReactiveValuePort<T>;
-useComputedObserve<T>(
-  callback: () => T,
-  deps: ObservablePort<any>[],
-  options?: {
-    onBeforeUpdate?(): void;
-    onAfterUpdate?(): void;
-    useProxied?: boolean;
-  },
-): CallableReactiveValuePort<T> | ObservableProxyPort<T>;
+interface UseComputedObservePortOptions {
+  onBeforeUpdate?(): void;
+  onAfterUpdate?(): void;
+  deps?: any[];            // omit to auto-track
+  useProxied?: false;
+}
+// same shape with `useProxied: true` (required) → deep proxy
+
+useComputedObserve<T>(callback: () => T, options?: UseComputedObservePortOptions): CallableReactiveValuePort<T>;
+useComputedObserve<T>(callback: () => T, options: { useProxied: true; deps?: any[]; … }): ObservableProxyPort<T>;
 ```
 
-When `deps` is omitted, dependencies are auto-detected via `startTracking()/stopTracking()`. The tracker re-detects deps on each recomputation and only subscribes/unsubscribes deltas.
+Dependencies are **not** a positional argument: pass `{ deps: [a, b] }`. When `deps` is omitted, dependencies are auto-detected by tracking observable reads while the callback runs (`startTracking()/stopTracking()`); the tracker re-detects deps on each recomputation and only subscribes/unsubscribes deltas.
 
 ```tsx
 const a = useObserve(2), b = useObserve(3);
-const sum     = useComputedObserve(() => a() + b());                      // auto
-const labeled = useComputedObserve(() => `${a()}+${b()}=${a()+b()}`,
-                                   [a, b]);                               // explicit
+const sum     = useComputedObserve(() => a() + b());                   // auto
+const labeled = useComputedObserve(() => `${a()}+${b()}`, { deps: [a, b] });
+const list    = useComputedObserve(() => [a(), b()], { useProxied: true }); // for List
 ```
 
 ## `useAsyncComputedObserve`
@@ -61,16 +61,15 @@ const labeled = useComputedObserve(() => `${a()}+${b()}=${a()+b()}`,
 useAsyncComputedObserve<T>(
   callback: (signal: AbortSignal) => Promise<T>,
   initialValue: T,
-  deps?: ObservablePort<any>[],
-  options?: { onBeforeUpdate?(): void; onAfterUpdate?(): void; useProxied?: boolean },
-): CallableReactiveValuePort<T> | ObservableProxyPort<T>;
+  options?: UseComputedObservePortOptions,       // { deps?, onBeforeUpdate?, onAfterUpdate?, useProxied? }
+): CallableReactiveValuePort<T>;                 // ObservableProxyPort<T> with useProxied: true
 ```
 
-A newer invocation aborts the older one (the `signal` aborts). With auto-tracking, only **synchronous** reads before the first `await` are tracked.
+Old form `useAsyncComputedObserve(cb, init, [a, b], opts)` no longer exists: use `{ deps: [a, b], useProxied: true }`. A newer invocation aborts the older one (the `signal` aborts). With auto-tracking, only **synchronous** reads before the first `await` are tracked.
 
 ```tsx
 const userId = useObserve(1);
-const user = useAsyncComputedObserve(
+const user = useAsyncComputedObserve<User | null>(
   async (signal) => (await fetch(`/api/users/${userId()}`, { signal })).json(),
   null,
 );
@@ -79,7 +78,7 @@ const user = useAsyncComputedObserve(
 ## `useWatch`
 
 ```ts
-useWatch(callback: Subscription, deps?: ObservablePort<any>[]): void;
+useWatch<T>(callback: () => T, deps?: any[]): void;   // positional deps array
 ```
 
 Subscribes a callback to each dep. **Does not fire initially.**
@@ -91,9 +90,13 @@ useWatch(() => console.log("changed:", count()), [count]);
 ## `usePromise`
 
 ```ts
-usePromise<T>(callback: () => Promise<T>, shouldWait?: (Promise<any> | (() => Promise<any>))[])
-  : { promise: ObservableProxyPort<Promise<T>>; recall(): Promise<void>; };
+usePromise<R>(
+  callback: () => Promise<R>,
+  shouldWait?: CallableReactiveOrConst<Promise<any>>[],   // promises (or observables of promises) to await first
+): { promise: CallableReactiveValuePort<Promise<R>>; recall(): void };
 ```
+
+`recall()` is ignored while a call is in flight; it re-runs after the previous one settled. It is also triggered when a `shouldWait` observable changes. Rejections are delivered through `promise()`.
 
 ```tsx
 const { promise, recall } = usePromise(async () => (await fetch("/api/data")).json());
@@ -104,10 +107,10 @@ recall();   // re-run
 ## `usePureFunction`
 
 ```ts
-usePureFunction<T>(callback: () => T, deps?: ObservablePort<any>[]): () => T;
+usePureFunction<T>(callback: () => T, deps: any[]): () => T;   // deps are required
 ```
 
-Memoized closure that recomputes only when any dep notifies.
+Memoized closure that recomputes only after any dep notified.
 
 ## `useStringTemplate`
 

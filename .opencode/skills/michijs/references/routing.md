@@ -13,7 +13,8 @@ function createRouter<R extends Record<string, JSX.Element>>(
 ```
 
 - The **last-defined route is the default fallback.**
-- Route keys may include `:param` segments; the corresponding `UrlFunction` then requires a `params` argument with those names.
+- Route keys may include `:param` segments; the corresponding `UrlFunction` then requires an options argument with `params` containing exactly those names (string or number values).
+- A `UrlFunction` is `(options?: { params?, searchParams?, hash? }) => URL` — it returns a **`URL` object**, not a string (`.toString()` / `.href` for text). Route keys are kebab-cased when building the URL.
 
 ```tsx
 import { AsyncComponent, createRouter } from "@michijs/michijs";
@@ -29,13 +30,13 @@ export const [urls, Router] = createRouter({
 ### Generating URLs
 
 ```tsx
-urls.performance();                                          // "/performance"
+urls.performance();                                          // URL("…/performance")
 urls.performance({ searchParams: { q: "x" }, hash: "#top" });
-urls["users/:id"]({ params: { id: "42" } });                // "/users/42"
+urls["users/:id"]({ params: { id: "42" } });                // URL("…/users/42")
 urls["users/:id"]({ params: { id: "42" }, searchParams: { tab: "bio" } });
 ```
 
-The `params` arg is **required** when the route has dynamic segments and **type-checked** to the exact param names.
+The options arg is **required** (with typed `params` keys) when the route has dynamic segments. When there are none, `params` is optional — useful to forward the parent route's params in nested routers.
 
 ### Nested routers
 
@@ -85,7 +86,7 @@ const p = useParams("/users/:id/profile");   // ObservableProxyPort<{ id: string
 <div>User: {p.id}</div>
 ```
 
-A second argument lets you derive params relative to a parent route.
+Parameter names are inferred from the pattern. An optional second argument (`parentRoute: UrlFunction`) prefixes the pattern with the parent route's path for nested routers. It re-computes whenever `HistoryManager` changes.
 
 ### `useTitle`
 
@@ -101,12 +102,12 @@ title("New page title");
 
 ```ts
 import { handleNavigation } from "@michijs/michijs";
-handleNavigation(urls.performance());   // pushes state and triggers Router
+handleNavigation(urls.performance());   // pushes state and triggers Router (accepts URL | string)
 ```
 
 ## `Redirect`
 
 ```tsx
 <Redirect to={urls.home()} />
-<Redirect to={() => urls.userPage({ params: { id: currentId() } })} />
+<Redirect to={() => urls["users/:id"]({ params: { id: currentId() } })} />   // `to`: URL | string | () => URL | string
 ```

@@ -138,7 +138,7 @@ Usage from anywhere (HTML or JSX):
 ```tsx
 const a = useObserve(2), b = useObserve(3);
 const sum = useComputedObserve(() => a() + b());          // deps auto-tracked
-const labeled = useComputedObserve(() => `${a()}+${b()}`, [a, b]); // explicit deps
+const labeled = useComputedObserve(() => `${a()}+${b()}`, { deps: [a, b] }); // explicit deps
 ```
 
 ### Conditional and list rendering (do NOT use raw `if`/`map` for reactive data)
@@ -147,10 +147,10 @@ const labeled = useComputedObserve(() => `${a()}+${b()}`, [a, b]); // explicit d
 import { If, List, useObserve } from "@michijs/michijs";
 
 const open = useObserve(false);
-<If condition={open}>{<dialog open>hi</dialog>}</If>;     // see references for full If signature
+{If(open, <dialog open>hi</dialog>)}                       // `If` is a function, not a component; see references/jsx.md
 
 const items = useObserve([1,2,3], true);                  // proxied array
-<List data={items} as="ul" renderItem={i => <li>{i}</li>} />;
+<List data={items} as="ul" renderItem={i => <li>{i}</li>} />;   // `i` is an observable here
 items.push(4);                                            // updates DOM in place
 ```
 
@@ -189,6 +189,16 @@ const Card:  FCC<{ title: string }> = (attrs) => (
 - ❌ Hand-written `transition` strings — use `useTransition` (adds allow-discrete and reduced-motion handling).
 - ❌ The `css` template — prefer `useStyleSheet` objects; descendant keys need a leading space (`" .x"`), and avoid comma lists in nested keys.
 - ❌ Using `instanceof` for HTML built-in extensions on Safari without the polyfill caveat (partial support).
+
+## Version notes (2.3 → 2.4)
+
+- `useComputedObserve(fn, { deps })` / `useAsyncComputedObserve(fn, init, { deps, useProxied })`: deps live in the options object; omit them to auto-track. `useWatch(cb, deps)` and `usePureFunction(cb, deps)` keep a positional array.
+- `usePrimitive` → `useProxied`, default inverted: lightweight `ReactiveValue` unless `useProxied: true`.
+- Lifecycle renames: `willReceiveAttribute`, `formAssociated`, `formDisabled`, `formReset`, `formStateRestore` (no `…Callback` suffix).
+- `useParams(pattern, parentRoute?)`; `UrlFunction` returns a `URL` and takes `{ params, searchParams, hash }`.
+- Reactive values implement `Symbol.dispose` (`using x = useObserve(0)`).
+- Build conditions `michijs-no-polyfills` and `michijs-no-preloaded-with-cookie-storage` (see `references/api.md`).
+- `getFormData` ignores `__proto__`/`prototype`/`constructor` path segments; the Node renderer skips invalid attribute names.
 
 ## Reference files (load on demand)
 

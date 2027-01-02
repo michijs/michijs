@@ -12,7 +12,9 @@ A complete list of the non-obvious behaviors. Skim before debugging.
 
 4. **Auto-tracking caveat (async).** `useAsyncComputedObserve` only tracks observables read **synchronously** before the first `await`. Anything read after `await` won't subscribe.
 
-5. **`useWatch` does not fire on registration.** It only fires on subsequent dep changes. If you need an immediate run, call the callback yourself.
+5. **`deps` is an option, not a positional argument** for `useComputedObserve` / `useAsyncComputedObserve`: `{ deps: [a, b] }`. Only `useWatch(cb, deps)` and `usePureFunction(cb, deps)` take a positional array.
+
+5b. **`useWatch` does not fire on registration.** It only fires on subsequent dep changes. If you need an immediate run, call the callback yourself.
 
 6. **Function-on-observable rule.** A function stored in an observable should never mutate that same observable from inside itself.
 

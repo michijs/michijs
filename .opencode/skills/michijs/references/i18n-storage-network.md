@@ -6,11 +6,13 @@
 
 ```ts
 class I18n<K extends string> extends ReactiveValue<K> {
-  constructor(supportedLanguages: K[], languageObservable?: ReactiveValuePort<string>);
-  get supportedLanguages(): K[];
-  get currentLanguage(): K;
-  get defaultLanguage(): K;
-  createTranslation<T>(translations: Record<K, T | (() => Promise<{ default: T }>)>): T;
+  constructor(supportedLanguages: K[], language?: ObservableOrConst<string | undefined>);
+  supportedLanguages: K[];
+  get currentLanguage(): K;            // setter accepts string | undefined (undefined → system language)
+  get defaultLanguage(): K;            // first supported language
+  createTranslation<T>(
+    translations: Record<K, T | (() => Promise<{ default: T }>) | (() => Promise<T>)>,
+  ): ObservableProxiedObject<Partial<T>>;   // built with useAsyncComputedObserve({ deps: [this], useProxied: true })
 }
 ```
 
@@ -69,7 +71,7 @@ count(count() + 1);                  // sync to storage immediately
 
 ### `CookieStorage`
 
-`src/infrastructure/dom/storage/entities/CookieStorage.ts:45`. Implements `Storage` using the `cookieStore` API.
+`src/infrastructure/dom/storage/entities/CookieStorage.ts`. Implements `Storage` using the `cookieStore` API. By default the existing cookies are preloaded with a top-level `await cookieStore.getAll()`; build with the `michijs-no-preloaded-with-cookie-storage` condition to read `document.cookie` synchronously instead.
 
 ```tsx
 import { useStorage, CookieStorage } from "@michijs/michijs";
@@ -100,7 +102,7 @@ const initial = (await db.counter.get(1))?.count ?? 0;
 const count = useAsyncComputedObserve(
   async () => (await db.counter.get(1))?.count ?? 0,
   initial,
-  [db],
+  { deps: [db] },
 );
 
 await db.counter.put({ id: 1, count: count() + 1 });
@@ -111,27 +113,27 @@ await db.counter.put({ id: 1, count: count() + 1 });
 ### `doFetch` / `doGenericFetch`
 
 ```ts
-type DoFetchProps<S = AnyObject, B = AnyObject> = RequestInit & {
-  input: string | URL | RequestInfo;
-  searchParams?: S;
-  body?: B;
-};
+interface DoFetchProps<S extends SearchParams = undefined, B extends AnyObject | string | undefined = undefined>
+  extends RequestInit {           // `body` is typed as B (observables allowed)
+  input: string;                  // "/path" resolves against location.origin
+  searchParams?: { [k in keyof S]: ObservableOrConst<S[k]> };
+}
 doGenericFetch<S, B>(props: DoFetchProps<S, B>): Promise<Response>;
-doFetch<R, S = any, B = any>(props: DoFetchProps<S, B>): Promise<R>;   // = response.json()
+doFetch<R, S, B>(props: DoFetchProps<S, B>): Promise<R>;   // = response.json()
 doBlobFetch(props): Promise<Blob>;
 ```
 
 - `input` starting with `/` is resolved against `location.origin`.
-- `body` is `JSON.stringify`-ed automatically (unless it's a `FormData`/`Blob`/string).
-- Throws on non-OK with parsed error message.
+- `body` is always passed through `JSON.stringify` (`cache: "no-cache"` is the default).
+- On a non-OK response it **throws** the status text (or the parsed error message), not an `Error` object.
 
 ### `useFetch`
 
 ```ts
-useFetch<R>(callback: () => Promise<DoFetchProps>, shouldWait?): {
-  promise: ObservableProxyPort<Promise<R>>;
-  recall(): Promise<void>;
-};
+useFetch<R, S, B>(
+  callback: () => DoFetchProps<S, B> | Promise<DoFetchProps<S, B>>,
+  shouldWait?: CallableReactiveOrConst<Promise<any>>[],
+): { promise: CallableReactiveValuePort<Promise<R>>; recall(): void };
 ```
 
 ```tsx
