@@ -2,7 +2,7 @@
   "name": "@michijs/michijs",
   "author": "Lucas M. Segurado",
   "license": "MIT",
-  "version": "2.4.3-beta.4",
+  "version": "2.4.3-beta.5",
   "files": [
     "dist/",
     "droppableFlags.js",
@@ -127,7 +127,7 @@
     "@happy-dom/global-registrator": "21.0.4",
     "@michijs/dev-server": "0.8.39",
     "@michijs/htmltype": "0.4.17",
-    "@michijs/shared-configs": "0.0.38",
+    "@michijs/shared-configs": "0.0.39",
     "@reduxjs/toolkit": "2.16.0",
     "@types/bun": "1.4.5",
     "mermaid": "12.4.0",
